@@ -392,7 +392,7 @@ func TestCLI(t *testing.T) {
 	binary := buildCLI(t)
 	var f *fixture
 	suite := godog.TestSuite{
-		Name: "cli", Options: &godog.Options{Format: "progress", Paths: []string{"../features/cli.feature", "../features/v1.feature"}, Strict: true, TestingT: t},
+		Name: "cli", Options: &godog.Options{Format: "progress", Paths: []string{"../features/cli.feature", "../features/v1.feature", "../features/dashboard.feature"}, Strict: true, TestingT: t},
 		ScenarioInitializer: func(sc *godog.ScenarioContext) {
 			sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 				f = &fixture{binary: binary}

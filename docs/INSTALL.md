@@ -2,7 +2,7 @@
 
 Choose the ZIP for your operating system and architecture. Windows and Linux each have an amd64 archive for x86-64 systems and an arm64 archive for ARM systems. Git View requires Git 2.43.0 or newer for repository inspection. Put Git on PATH. After extraction, add the executable's folder to PATH to use `git-view` from any checkout.
 
-Get the archive and `SHA256SUMS` from the same [Git View release](https://github.com/dustylau/git-view-cli/releases). The root `LICENSE` applies to Git View. The `licenses/go/` directory contains the Go copyright notice, license and patent grant. The terminal and system packages use the same Go license.
+Get the archive and `SHA256SUMS` from the same [Git View release](https://github.com/dustylau/git-view-cli/releases). The root `LICENSE` applies to Git View. The `licenses/go/` directory contains the Go copyright notice, license and patent grant. Archives with the full-screen dashboard also include `THIRD_PARTY_NOTICES.txt` for the terminal libraries.
 
 ## Windows
 

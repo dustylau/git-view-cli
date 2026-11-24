@@ -36,7 +36,46 @@ def exercise(send, expect, repo):
     send("quit")
 
 
-def posix_session(binary, repo, env):
+def exercise_screen(send, expect, repo):
+    expect("Working tree clean")
+    send("?")
+    expect("Status shortcuts")
+    send("\x1b")
+    (repo / "space note").write_text("new", encoding="utf-8")
+    expect("space note")
+    send("3?")
+    expect("Changes shortcuts")
+    send("\x1b")
+    time.sleep(0.15)  # A standalone Escape is a prefix on VT terminals.
+    send("s")
+    expect("Confirm index change")
+    send("n")
+    assert not subprocess.check_output(["git", "ls-files", "-z"], cwd=repo)
+    send("s")
+    expect("Confirm index change")
+    send("y")
+    expect("Worktree")  # The index report header is also visible on a VT differential redraw.
+    assert subprocess.check_output(["git", "ls-files", "-z"], cwd=repo) == b"space note\0"
+    send("\x1b")
+    time.sleep(0.15)
+    send("4")
+    expect("Browse")
+    send("e")
+    expect("Editor ready")
+    send("foreground input\r")
+    expect("Index after tool")
+    send("\x1b")
+    time.sleep(0.15)
+    send("w")
+    expect(" Watch ")
+    send("p")
+    expect("Paused")
+    send("q")
+
+
+def posix_session(binary, repo, env, full):
+    import fcntl
+    import struct
     import pty
     import select
     import termios
@@ -44,8 +83,15 @@ def posix_session(binary, repo, env):
     master, slave = pty.openpty()
     try:
         before = termios.tcgetattr(slave)
-        with subprocess.Popen([binary, "interactive"], cwd=repo, env=env,
-                              stdin=slave, stdout=slave, stderr=slave) as child:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 110, 0, 0))
+
+        def control_tty():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        args = [binary, "interactive"] if full else [binary, "interactive", "--line"]
+        with subprocess.Popen(args, cwd=repo, env=dict(env, TERM="xterm-256color"),
+                              stdin=slave, stdout=slave, stderr=slave, preexec_fn=control_tty) as child:
             pending = b""
 
             def expect(value):
@@ -54,13 +100,16 @@ def posix_session(binary, repo, env):
                 deadline = time.monotonic() + 15
                 while needle not in pending:
                     if time.monotonic() >= deadline or child.poll() is not None:
-                        raise AssertionError(f"waiting for {value}: {pending!r}")
+                        raise AssertionError(f"waiting for {value}: {pending[-1600:]!r}")
                     if select.select([master], [], [], 0.1)[0]:
                         pending += os.read(master, 8192)
                 pending = pending.split(needle, 1)[1]
 
             try:
-                exercise(lambda s: os.write(master, (s + "\n").encode()), expect, repo)
+                if full:
+                    exercise_screen(lambda s: os.write(master, s.encode()), expect, repo)
+                else:
+                    exercise(lambda s: os.write(master, (s + "\n").encode()), expect, repo)
                 assert child.wait(timeout=5) == 0
                 assert termios.tcgetattr(slave) == before, "terminal attributes changed"
             finally:
@@ -71,7 +120,7 @@ def posix_session(binary, repo, env):
         os.close(master)
 
 
-def windows_session(binary, repo, env):
+def windows_session(binary, repo, env, full):
     from ctypes import wintypes as wt
     import msvcrt
 
@@ -101,17 +150,17 @@ def windows_session(binary, repo, env):
         cout = os.open("CONOUT$", os.O_RDWR)
         stack.callback(os.close, cout)
         ih = wt.HANDLE(msvcrt.get_osfhandle(cin))
-        oh = wt.HANDLE(msvcrt.get_osfhandle(cout))
         mode = wt.DWORD()
         check(kernel.GetConsoleMode(ih, ctypes.byref(mode)))
-        with subprocess.Popen([binary, "interactive"], cwd=repo, env=env,
+        args = [binary, "interactive"] if full else [binary, "interactive", "--line"]
+        with subprocess.Popen(args, cwd=repo, env=env,
                               stdin=cin, stdout=cout, stderr=cout) as child:
             offset = 0
 
             def send(value):
                 events = []
-                for c in value + "\r":
-                    code = 13 if c == "\r" else 0
+                for c in value + ("" if full else "\r"):
+                    code = {"\r": 13, "\x1b": 27}.get(c, 0)
                     events.extend(Event(1, Key(down, 1, code, 0, c, 0)) for down in (1, 0))
                 records = (Event * len(events))(*events)
                 written = wt.DWORD()
@@ -121,23 +170,32 @@ def windows_session(binary, repo, env):
                 nonlocal offset
                 deadline = time.monotonic() + 15
                 while True:
-                    info = BufferInfo()
-                    check(kernel.GetConsoleScreenBufferInfo(oh, ctypes.byref(info)))
-                    count = info.size.x * (info.cursor.y + 1)
-                    buf = ctypes.create_unicode_buffer(count)
-                    n = wt.DWORD()
-                    check(kernel.ReadConsoleOutputCharacterW(oh, buf, count, Coord(0, 0), ctypes.byref(n)))
-                    screen = buf[:n.value]
-                    found = screen.find(value, offset)
+                    # A VT app can swap to an alternate buffer during its session.
+                    active_fd = os.open("CONOUT$", os.O_RDWR)
+                    try:
+                        handle = wt.HANDLE(msvcrt.get_osfhandle(active_fd))
+                        screen = read_buffer(handle)
+                    finally:
+                        os.close(active_fd)
+                    found = screen.find(value, 0 if full else offset)
                     if found >= 0:
                         offset = found + len(value)
                         return
                     if child.poll() is not None or time.monotonic() >= deadline:
-                        raise AssertionError(f"waiting for {value}: {screen[offset:]!r}")
+                        raise AssertionError(f"waiting for {value}: {screen[-4500:]!r}")
                     time.sleep(0.05)
 
+            def read_buffer(handle):
+                info = BufferInfo()
+                check(kernel.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)))
+                count = info.size.x * ((info.window.Bottom if full else info.cursor.y) + 1)
+                buf = ctypes.create_unicode_buffer(count)
+                n = wt.DWORD()
+                check(kernel.ReadConsoleOutputCharacterW(handle, buf, count, Coord(0, 0), ctypes.byref(n)))
+                return buf[:n.value]
+
             try:
-                exercise(send, expect, repo)
+                (exercise_screen if full else exercise)(send, expect, repo)
                 assert child.wait(timeout=5) == 0
                 after = wt.DWORD()
                 check(kernel.GetConsoleMode(ih, ctypes.byref(after)))
@@ -148,7 +206,12 @@ def windows_session(binary, repo, env):
 
 
 def check_session(binary, directory):
-    repo = directory / "session-repo"
+    for full in (False, True):
+        check_mode(binary, directory, full)
+
+
+def check_mode(binary, directory, full):
+    repo = directory / ("dashboard-repo" if full else "session-repo")
     repo.mkdir()
     env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                GIT_VIEW_EDITOR=json.dumps([sys.executable, str(Path(__file__).resolve()), "--editor"]))
@@ -157,16 +220,17 @@ def check_session(binary, directory):
         startup = subprocess.STARTUPINFO()
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
-        result = subprocess.run([sys.executable, __file__, "--console", binary, repo], env=env,
+        result = subprocess.run([sys.executable, __file__, "--console", binary, repo, str(int(full))], env=env,
                        creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
         if result.returncode:
             raise AssertionError(result.stdout.decode(errors="replace"))
     else:
-        posix_session(binary, repo, env)
+        posix_session(binary, repo, env, full)
     indexed = subprocess.check_output(["git", "ls-files", "-z"], cwd=repo, env=env)
     assert indexed == b"space note\0"
-    print("Native session refreshed, returned to files, handed off input and confirmed staging")
+    mode = "Dashboard" if full else "Line session"
+    print(f"{mode} refreshed, returned to files, handed off input and confirmed staging")
 
 
 if __name__ == "__main__":
@@ -174,4 +238,4 @@ if __name__ == "__main__":
         print("Editor ready", flush=True)
         print("Editor received " + input(), flush=True)
     else:
-        windows_session(Path(sys.argv[2]), Path(sys.argv[3]), os.environ.copy())
+        windows_session(Path(sys.argv[2]), Path(sys.argv[3]), os.environ.copy(), bool(int(sys.argv[4])))

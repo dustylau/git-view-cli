@@ -1,6 +1,6 @@
 # Command and mode contract
 
-The 1.0.0 command contract extends the MVP with files, history, patches, conflict actions and live sessions.
+Git View provides one-shot commands and live terminal sessions. The full-screen controls below apply to the 1.1 development build.
 
 ## Status and changes
 
@@ -8,7 +8,7 @@ The 1.0.0 command contract extends the MVP with files, history, patches, conflic
 
 Status prints repository root, branch (with unborn/detached distinction), upstream, local ahead/behind counts or `unavailable`, clean/dirty state, and staged/unstaged/untracked/conflict totals. A partially staged path contributes to both staged and unstaged totals; unmerged paths contribute only to conflicts. Changes prints index/worktree codes (`.` unchanged, `?` untracked, other letters from Git porcelain v2) and root-relative quoted paths; renames show `"source" -> "destination"`. Submodule records include Git's four-character state (`S<c><m><u>`). Ignored entries are omitted. A clean list prints `No changes.` and succeeds.
 
-Repository metadata and paths use Go graphic string quoting: Unicode graphic characters remain readable, while control/format characters, invalid UTF-8 bytes, quotes, and backslashes are escaped. Output is plain on terminals and redirected streams. No pager, ANSI styling, JSON, or color option exists yet. Each background Git invocation has a 10-second deadline and a 16-MiB cap for each of stdout/stderr. Status and changes fail with exit 1 on overflow or timeout. Interrupt cancellation exits 130. Dirty/conflicted repositories still exit 0.
+Repository metadata and paths use Go graphic string quoting: Unicode graphic characters remain readable, while control/format characters, invalid UTF-8 bytes, quotes, and backslashes are escaped. Output is plain on terminals and redirected streams. One-shot output uses no pager, ANSI styling or JSON. Each background Git invocation has a 10-second deadline and a 16-MiB cap for each of stdout/stderr. Status and changes fail with exit 1 on overflow or timeout. Interrupt cancellation exits 130. Dirty/conflicted repositories still exit 0.
 
 Discovery resolves worktree root, Git directory, and common directory through Git. Bare/non-repositories and missing Git fail with exit 2; subsequent Git failures exit 1. Reads suppress optional locks and configured fsmonitor helpers. No fetch, staging, config changes, or index refresh writes are requested.
 
@@ -16,7 +16,7 @@ The MVP compatibility floor is Git 2.43.0. Status asks Git for detailed local ah
 
 ## Common options
 
-`--repo <path>` selects a working tree and defaults to discovery from the current directory. Help and version work outside a repository. Diagnostics go to stderr and command results go to stdout. Output uses plain text. See the [output decision](adr/0002-mvp-output-contract.md) for JSON schema versioning and path byte preservation.
+`--repo <path>` selects a working tree and defaults to discovery from the current directory. Help and version work outside a repository. Diagnostics go to stderr and command results go to stdout. One-shot commands write plain text. See the [output decision](adr/0002-mvp-output-contract.md) for JSON schema versioning and path byte preservation.
 
 ## CLI mode
 
@@ -53,24 +53,36 @@ git-view --repo /path/to/repo watch --views status,commits,conflicts
 
 Reconcile selected views every two seconds. Display the latest successful refresh and a stale/error indication when Git is busy or unavailable. Preserve the last valid snapshot instead of pretending stale data is current. Ctrl+C exits and restores terminal state. Watch does not accept mutation actions. Redirected output produces a clear terminal-required error in the initial release rather than emitting redraw control sequences.
 
+Watch opens the selected panels in the full-screen interface. Tab changes focus, `?` opens the focused panel’s menu, `p` pauses or resumes, `r` refreshes and `q` exits. In the dashboard, `w` opens Watch and Esc returns to the previous panel, directory and commit page. Use the command dialog to choose different Watch views.
+
 ## Interactive mode
 
 ```sh
 git-view interactive
+git-view dashboard --repo /path/to/repo
 ```
 
-The session provides status, changes, files, commits, history/diff, and conflicts views. Type `help` to list commands. Enter a command and press Return. Use double-quoted Go strings for spaces or escaped filename bytes. Enter `back` inside Watch to restore the initiating view. Enter `pause` or `resume` inside session Watch.
+The dashboard combines Status, Changes, Files, Commits and Conflicts. Wide windows show two columns. Narrow windows stack panels or show the focused panel when height is limited. The header displays live, loading, refreshing, paused or stale state. Each successful refresh retains the selected path or commit when it still exists. A failed panel keeps its previous rows and displays a diagnostic.
 
-| Transition               | Behavior                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| Change view              | Preserve repository, filters, and meaningful selection.                         |
-| Run a one-shot action    | Show its result or launch the tool; return to the initiating view and refresh.  |
-| Enter Watch presentation | Choose supported live views within the same session.                            |
-| Leave Watch presentation | Return to interactive navigation with session context intact.                   |
-| Pause/resume updates     | Hold the displayed snapshot with a visible paused indicator; refresh on resume. |
-| Quit or cancel           | Restore terminal ownership and end/reap application-owned subprocesses.         |
+| Control            | Action                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `1`–`6`            | Open Dashboard, Status, Changes, Files, Commits or Conflicts.                                                                               |
+| Tab / Shift+Tab    | Focus the next or previous panel.                                                                                                           |
+| `f`                | Expand the focused dashboard panel or return to the dashboard.                                                                              |
+| ↑ / ↓, PgUp / PgDn | Select a row or move a page at a time.                                                                                                      |
+| `?` / F1           | Open the focused panel’s shortcut menu. Choose with arrows and Enter, press the action key, or click a menu entry.                          |
+| Enter              | Open the selected directory, commit, conflict stages or diff where available.                                                               |
+| `:`                | Enter a Git View command. Type `help` for the command reference. Use double-quoted Go strings for paths containing spaces or escaped bytes. |
+| Esc                | Dismiss a dialog or return from interactive Watch.                                                                                          |
+| `p`, `r`, `q`      | Pause or resume updates, refresh now, or quit.                                                                                              |
 
-Standalone CLI and Watch invocations exit when complete or cancelled. Mode switching inside Interactive uses these same behaviors without recursively starting new copies of the application.
+The footer shows actions available for the focused row. For a changed file, these can include `s` to stage, `u` to unstage, `x` to stage a deletion, or `e` to edit. Index changes show the exact paths for explicit confirmation with Y. In Files, Enter opens a directory, Backspace goes up, and `h` opens file history. In Commits, `]` and `[` move between pages. In Conflicts, `m` launches the configured mergetool. Editors and mergetools receive the foreground terminal. Closing the tool restores the session and displays the resulting index state.
+
+Click a tab, row, footer shortcut or menu entry to select it. A focus marker, selection marker and text labels remain visible with `NO_COLOR=1`. Live sessions require terminal input and output.
+
+### Scrolling sessions
+
+`git-view interactive --line` and `git-view watch --line --views status,changes` use the 1.0 line presentation. At the interactive prompt, enter a command and press Return. Type `help` to list commands, `watch` to enter live mode, `pause` or `resume` to control it, `back` to restore the initiating view, or `quit` to leave.
 
 ## Editor configuration
 

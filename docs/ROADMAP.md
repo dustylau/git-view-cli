@@ -12,7 +12,13 @@ The [specification](SPECIFICATION.md) defines the requirements. Every milestone 
 | M6        | Conflict stages, mergetool and confirmed stage/unstage                   | Index re-query, explicit deletions and unrelated worktree edits preserved            |
 | M7        | Public MIT release on four Windows/Linux targets                         | Quality gates, native execution, versioned ZIPs and SHA-256 manifest                 |
 
-[Plan 0011](plans/0011-v1-release.md) tracks the build and validation for the release. After v1, prioritize macOS native runners, event-assisted refresh, a full-screen selector and enhanced diff presentation. JSON needs its own versioned schema.
+[Plan 0011](plans/0011-v1-release.md) tracks the build and validation for the release. The release is tagged `v1.0.0`.
+
+## 1.1 terminal experience
+
+[Plan 0012](plans/0012-terminal-dashboard.md) implements the live five-panel dashboard, full-screen and compact layouts, selected-row actions, confirmations and executable per-view shortcut menus. Its acceptance gates cover resizing, selection across refresh, keyboard and mouse navigation, stale data recovery and terminal restoration after an editor exits.
+
+Later work includes filesystem-assisted refresh, enhanced diff presentation and macOS native runners. JSON needs its own versioned schema.
 
 ## MVP delivery slices
 

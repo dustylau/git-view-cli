@@ -49,22 +49,22 @@ func (a *app) index(ctx context.Context, w gitview.Workspace, s gitview.Snapshot
 		if err != nil {
 			return err
 		}
-		if current.Branch.OID != s.Branch.OID || current.Branch.Name != s.Branch.Name || current.Branch.Detached != s.Branch.Detached {
+		if !sameHead(current.Branch, s.Branch) {
 			return errors.New("HEAD changed during confirmation; retry the command")
 		}
 	}
 	if err := w.UpdateIndex(ctx, s.Branch, r.paths, unstage, r.remove); err != nil {
 		return err
 	}
-	return a.report(ctx, w.Root)
+	return a.report(ctx, w.Root, a.out)
 }
 
-func (a *app) report(ctx context.Context, root string) error {
+func (a *app) report(ctx context.Context, root string, out io.Writer) error {
 	s, err := a.read(ctx, root)
 	if err != nil {
 		return fmt.Errorf("refresh repository state: %w", err)
 	}
-	_, err = io.WriteString(a.out, renderChanges(s))
+	_, err = io.WriteString(out, renderChanges(s))
 	return err
 }
 
@@ -88,7 +88,7 @@ func editorArgs(ctx context.Context, w gitview.Workspace) ([]string, error) {
 	return []string{name}, nil
 }
 
-func (a *app) foreground(ctx context.Context, w gitview.Workspace, s gitview.Snapshot, r request) error {
+func (a *app) foreground(ctx context.Context, w gitview.Workspace, s gitview.Snapshot, r request, result io.Writer) error {
 	p := r.paths[0]
 	if r.name == "resolve" {
 		found := false
@@ -139,7 +139,7 @@ func (a *app) foreground(ctx context.Context, w gitview.Workspace, s gitview.Sna
 			launchErr = fmt.Errorf("editor failed; check GIT_VIEW_EDITOR: %w", launchErr)
 		}
 	}
-	return errors.Join(launchErr, a.report(ctx, w.Root))
+	return errors.Join(launchErr, a.report(ctx, w.Root, result))
 }
 
 // Read only while the application owns the terminal. Never prefetch another

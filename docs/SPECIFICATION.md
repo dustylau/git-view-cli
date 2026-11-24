@@ -1,7 +1,7 @@
 # Product specification
 
 Status: product contract; implementation proceeds in the slices below.
-Current increment: V1-001, the public 1.0.0 release.
+Current increment: TUI-001, full-screen repository sessions.
 
 ## Purpose
 
@@ -111,3 +111,14 @@ Deliver FR-001 through FR-011 on Windows and Linux, amd64 and arm64. Preserve th
 - Refresh selected Watch views by reconciling every two seconds. Coalesce refreshes, preserve the last complete result on errors and support cancellation during reads. In Interactive, accept the same commands and quoted paths, retain the current view, and support Watch, pause, resume, back and quit.
 - Require a terminal for live modes and foreground tools. Use normal terminal line input and leave terminal settings intact across errors and child exits. An explicit executable and argument array configures editor wait semantics.
 - Defer native filesystem event acceleration, full-screen keyboard widgets, JSON/color, custom pager/difftool integration and macOS distribution. Reconciliation, plain patches and terminal navigation cover the corresponding core workflows in 1.0.
+
+## TUI-001 full-screen terminal sessions
+
+FR-001, FR-002, FR-005, FR-007, FR-008, FR-010 and FR-011 cover live repository inspection. A line prompt currently requires users to know commands and read successive snapshots. Give Interactive and Watch a responsive screen with immediate focus, selection and operation feedback.
+
+- Interactive opens a dashboard with repository status, changed paths, recent commits, repository files and conflicts. Keep Status separately navigable. Use multiple panels at normal desktop sizes, reflow at smaller sizes, and keep the focused panel usable on compact terminals.
+- Provide keyboard navigation, context-specific shortcut hints and an actionable help dialog for each view. Display the selected row and panel using color and a textual marker. Honor `NO_COLOR`.
+- Refresh asynchronously, retaining selection by path or object ID where available. Display loading, live, paused and stale states. Keep the previous successful data during transient read failures.
+- Provide file browsing, commit inspection, diffs, conflict actions, editor handoff and explicit index confirmation from the session. Display escaped Git data and preserve literal targets independently of displayed text.
+- Provide a direct `dashboard` entry and retain the v1 cooked session through `interactive --line` and `watch --line`. Bare and scripted one-shot output keep their existing contracts. Watch stays read-only.
+- Restore terminal ownership on quit, Ctrl+C and foreground tool handoff. Verify virtual-screen behavior and exercise the built executable in a native terminal.

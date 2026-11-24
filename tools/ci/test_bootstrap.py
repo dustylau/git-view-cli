@@ -8,7 +8,7 @@ from bootstrap import candidate_run, verify_artifact
 
 class BootstrapTests(unittest.TestCase):
     def test_verifies_archives_from_the_selected_revision(self):
-        for version in ("0.1.0", "1.0.0"):
+        for version in ("0.1.0", "1.0.0", "1.1.0"):
             with self.subTest(version=version):
                 buffer = io.BytesIO()
                 with zipfile.ZipFile(buffer, "w") as archive:
