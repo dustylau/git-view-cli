@@ -24,6 +24,7 @@ git-view-cli/
       test_workflow.py
     features/
       cli.feature
+      dashboard.feature
       v1.feature
       container.feature
       release.feature
@@ -55,6 +56,7 @@ git-view-cli/
   compose.yaml
   .dockerignore
   package.json
+  THIRD_PARTY_NOTICES.txt
   package-lock.json
 ```
 
@@ -72,4 +74,4 @@ git-view-cli/
 | `docs/templates/`          | Implementation-plan template for the mandatory workflow.                                        |
 | `.github/workflows/go.yml` | Configured native Go test/static checks; not proof that CI has run.                             |
 
-Session and foreground code lives in `internal/cli`. `internal/git` owns bounded queries and index updates. `go.mod` pins the Go toolchain, terminal checks and Godog test tooling. `go.sum` records module checksums. `package.json` and its lockfile are documentation development tooling. Generated `bin/`, `dist/`, coverage, and report files are ignored.
+Session and foreground code lives in `internal/cli`. `internal/git` owns bounded queries and index updates. `go.mod` pins the Go toolchain, terminal screen and Unicode rendering libraries, terminal checks and Godog test tooling. `go.sum` records module checksums. `package.json` and its lockfile are documentation development tooling. Generated `bin/`, `dist/`, coverage, and report files are ignored.

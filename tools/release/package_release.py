@@ -49,6 +49,7 @@ def distribution_documents():
     ).strip())
     instructions = (ROOT / "docs/INSTALL.md").read_text(encoding="utf-8").encode("utf-8")
     documents = {"INSTALL.md": instructions, "LICENSE": (ROOT / "LICENSE").read_bytes()}
+    documents["THIRD_PARTY_NOTICES.txt"] = (ROOT / "THIRD_PARTY_NOTICES.txt").read_bytes()
     for name in ("LICENSE", "PATENTS"):
         notice = go_root / name
         contents = notice.read_bytes()

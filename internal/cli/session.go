@@ -225,6 +225,8 @@ func (s *session) command(ctx context.Context, args []string) error {
 		switch r.name {
 		case "interactive":
 			return errors.New("already in Interactive mode")
+		case "dashboard":
+			return errors.New("exit the line session and run git-view dashboard for the full-screen view")
 		case "watch":
 			s.watching = true
 			s.views = r.views

@@ -2,7 +2,7 @@ Feature: Verify a git-view release candidate
 
   Scenario: Check a versioned candidate for all supported targets
     When I select the release candidate
-    Then the candidate archives include the MIT license and Go notices and cover exactly:
+    Then the candidate archives include the MIT license, Go notices and terminal dependency notices and cover exactly:
       | os      | arch  |
       | linux   | amd64 |
       | linux   | arm64 |

@@ -14,7 +14,7 @@ import (
 )
 
 // Version is set by the linker for packaged candidates.
-var Version = "1.0.0"
+var Version = "1.1.0-dev"
 
 type Reader func(context.Context, string) (gitview.Snapshot, error)
 
@@ -59,10 +59,13 @@ func (a *app) execute(ctx context.Context, r request) error {
 	case "version":
 		_, err := fmt.Fprintln(a.out, "git-view", Version)
 		return err
-	case "watch", "interactive", "edit", "resolve":
+	case "watch", "interactive", "dashboard", "edit", "resolve":
 		if !a.terminal {
 			return fmt.Errorf("%w: %s requires a terminal", errUsage, r.name)
 		}
+	}
+	if !r.line && (r.name == "watch" || r.name == "dashboard" || r.name == "interactive") {
+		return a.fullScreen(ctx, r)
 	}
 	s, err := a.read(ctx, r.repo)
 	if err != nil {
@@ -73,7 +76,7 @@ func (a *app) execute(ctx context.Context, r request) error {
 	case "stage", "unstage":
 		return a.index(ctx, w, s, r)
 	case "edit", "resolve":
-		return a.foreground(ctx, w, s, r)
+		return a.foreground(ctx, w, s, r, a.out)
 	case "watch", "interactive":
 		return a.session(ctx, r, s)
 	}
@@ -93,16 +96,7 @@ func renderStatus(snapshot gitview.Snapshot) string {
 	var out strings.Builder
 	fmt.Fprintln(&out, "Repository:", strconv.QuoteToGraphic(snapshot.Repository.Root))
 	branch := snapshot.Branch
-	switch {
-	case branch.Detached:
-		fmt.Fprintf(&out, "Branch: detached (%s)\n", strconv.QuoteToGraphic(branch.OID))
-	default:
-		fmt.Fprint(&out, "Branch: ", strconv.QuoteToGraphic(branch.Name))
-		if branch.Unborn {
-			out.WriteString(" (unborn)")
-		}
-		out.WriteByte('\n')
-	}
+	fmt.Fprintln(&out, "Branch:", branchLabel(branch))
 	if branch.Upstream == "" {
 		out.WriteString("Upstream: none\n")
 	} else {
@@ -118,8 +112,24 @@ func renderStatus(snapshot gitview.Snapshot) string {
 		state = "dirty"
 	}
 	fmt.Fprintln(&out, "State:", state)
-	var staged, unstaged, untracked, conflicts int
-	for _, change := range snapshot.Changes {
+	staged, unstaged, untracked, conflicts := changeCounts(snapshot.Changes)
+	fmt.Fprintf(&out, "Changes: staged %d, unstaged %d, untracked %d, conflicts %d\n", staged, unstaged, untracked, conflicts)
+	return out.String()
+}
+
+func branchLabel(branch gitview.Branch) string {
+	if branch.Detached {
+		return "detached (" + strconv.QuoteToGraphic(branch.OID) + ")"
+	}
+	label := strconv.QuoteToGraphic(branch.Name)
+	if branch.Unborn {
+		label += " (unborn)"
+	}
+	return label
+}
+
+func changeCounts(changes []gitview.Change) (staged, unstaged, untracked, conflicts int) {
+	for _, change := range changes {
 		switch {
 		case change.Conflict:
 			conflicts++
@@ -134,8 +144,8 @@ func renderStatus(snapshot gitview.Snapshot) string {
 			}
 		}
 	}
-	fmt.Fprintf(&out, "Changes: staged %d, unstaged %d, untracked %d, conflicts %d\n", staged, unstaged, untracked, conflicts)
-	return out.String()
+
+	return
 }
 
 func renderChanges(snapshot gitview.Snapshot) string {

@@ -53,8 +53,8 @@ func TestReleasePackaging(t *testing.T) {
 				}
 				return nil
 			})
-			sc.Step(`^the candidate archives include the MIT license and Go notices and cover exactly:$`, func(table *godog.Table) error {
-				notices, err := installedGoNotices()
+			sc.Step(`^the candidate archives include the MIT license, Go notices and terminal dependency notices and cover exactly:$`, func(table *godog.Table) error {
+				notices, err := distributionNotices()
 				if err != nil {
 					return err
 				}
@@ -165,7 +165,7 @@ func executableName(osName string) string {
 	return "git-view"
 }
 
-func installedGoNotices() (map[string][]byte, error) {
+func distributionNotices() (map[string][]byte, error) {
 	out, err := exec.Command("go", "env", "GOROOT").Output()
 	if err != nil {
 		return nil, fmt.Errorf("resolve Go toolchain: %w", err)
@@ -175,7 +175,11 @@ func installedGoNotices() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	notices := map[string][]byte{"LICENSE": license}
+	thirdParty, err := os.ReadFile("../../THIRD_PARTY_NOTICES.txt")
+	if err != nil {
+		return nil, err
+	}
+	notices := map[string][]byte{"LICENSE": license, "THIRD_PARTY_NOTICES.txt": thirdParty}
 	for _, name := range []string{"LICENSE", "PATENTS"} {
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
@@ -197,7 +201,7 @@ func inspectArchive(data []byte, osName, arch string, notices map[string][]byte)
 			return nil, err
 		}
 		if !bytes.Equal(got, want) {
-			return nil, fmt.Errorf("%s differs from the Go toolchain notice", name)
+			return nil, fmt.Errorf("%s differs from the distribution notice", name)
 		}
 	}
 	if count := len(notices) + 2; len(z.File) != count {

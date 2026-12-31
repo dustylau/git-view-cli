@@ -1,6 +1,6 @@
 # Architecture
 
-The [Go decision](adr/0001-application-stack.md) and [v1 terminal decision](adr/0006-v1-terminal.md) describe the implementation choices.
+The [Go decision](adr/0001-application-stack.md), [v1 terminal decision](adr/0006-v1-terminal.md) and [full-screen decision](adr/0007-full-screen-sessions.md) describe the implementation choices.
 
 ## Git adapter
 
@@ -12,9 +12,9 @@ File browsing joins one level of rooted filesystem entries with Git index and ig
 
 ## Terminal sessions
 
-`cmd/git-view` owns interrupt cancellation. `internal/cli` shares command parsing, escaped rendering and operations among CLI, Watch and Interactive. Live modes require terminal input and output. The session loop reads complete lines, owns rendering and retains the current request including its file filter and pagination.
+`cmd/git-view` owns interrupt cancellation. `internal/cli` shares command parsing, escaped rendering and operations among CLI, Watch and Interactive. Live modes require terminal input and output. The full-screen event loop owns tcell and the active dialog. One cancellable worker fetches a shared repository snapshot and runs the visible panel queries. A failing query retains the previous panel and marks it stale. Terminal input, resizing and dialog navigation remain available during background reads.
 
-Watch periodically reconciles all selected views. One cancellable worker shares a status snapshot across the views and publishes their results together. Unchanged snapshots produce no extra output. A failed refresh leaves the previous snapshot visible with a stale diagnostic. The next successful refresh redraws the view.
+Each row stores its literal path or object ID separately from its escaped label. Refresh matches the previous selection by identity. Opening a dialog holds its target steady. One list of available actions drives keyboard dispatch, the visible footer and the clickable shortcut menu. Full-screen sessions suspend tcell while a foreground tool runs and resume before displaying the result. The optional line session reads complete lines and suppresses duplicate snapshots.
 
 ## External tools and mutations
 

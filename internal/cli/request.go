@@ -24,16 +24,17 @@ const helpText = `Usage: git-view [--repo <directory>] [command]
   stage [--remove] [--yes] -- FILE...  Confirm selected files or deletions
   unstage [--yes] -- FILE...     Unstage selected paths, keeping working files
   watch [--views LIST]           Refresh status,changes,files,commits,conflicts
-  interactive                    Navigate using these commands in one terminal
+  interactive, dashboard         Open the live dashboard (? opens the shortcut menu)
+  --line                         Use scrolling input/output with interactive or watch
   help, --help, -h               Show help
   --version                      Show version
 `
 
 type request struct {
-	name, repo, revision              string
-	paths, views                      []string
-	limit, skip                       int
-	staged, yes, remove, tool, editor bool
+	name, repo, revision                    string
+	paths, views                            []string
+	limit, skip                             int
+	staged, yes, remove, tool, editor, line bool
 }
 
 func parseRequest(args []string) (request, error) {
@@ -67,7 +68,7 @@ func parseRequest(args []string) (request, error) {
 		r.name = words[0]
 		words = words[1:]
 	}
-	if !slices.Contains(strings.Fields("status changes help files edit log history show diff conflicts resolve stage unstage watch interactive"), r.name) {
+	if !slices.Contains(strings.Fields("status changes help files edit log history show diff conflicts resolve stage unstage watch interactive dashboard"), r.name) {
 		if strings.HasPrefix(r.name, "-") {
 			return r, fmt.Errorf("unknown option %s; see --help", r.name)
 		}
@@ -105,6 +106,8 @@ func parseRequest(args []string) (request, error) {
 				}
 			}
 			words = words[1:]
+		case arg == "--line" && (r.name == "interactive" || r.name == "watch"):
+			r.line = true
 		case arg == "--staged" && r.name == "diff":
 			r.staged = true
 		case arg == "--remove" && r.name == "stage":
